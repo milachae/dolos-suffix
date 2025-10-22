@@ -1,4 +1,4 @@
-import {textToNumbers} from "./src/lib/codeToNumbers.js";
+import {textToNumbers, textToTokens} from "./src/lib/codeToNumbers.js";
 import {SuffixTree} from "./src/lib/suffixTree.js";
 import {readDir} from "./src/lib/reader.js";
 import Parser, {Language} from "tree-sitter";
@@ -8,6 +8,8 @@ import C from "tree-sitter-c";
 
 import {Command, Option} from "commander";
 import {writeData} from "./src/lib/writer.js";
+import {HashFilter} from "./src/lib/hashing/hashFilter.js";
+import {WinnowFilter} from "./src/lib/hashing/winnowFilter.js";
 
 const program = new Command();
 
@@ -24,7 +26,7 @@ program
         "-m, --min-maximal-pair-length <integer>",
         "The minimal length of a maximal pair.",
         x => parseInt(x),
-        15
+        1
     )
     .option(
         "-o, --output-destination <path>",
@@ -37,6 +39,7 @@ program
 
 function run(path: string, options: any) {
    const parser = new Parser();
+   const hashFilter = new WinnowFilter(23,17);
 
    const LANGUAGEMAP: {[key: string]: Language} = {
       "java": Java as Language,
@@ -47,11 +50,19 @@ function run(path: string, options: any) {
    parser.setLanguage(LANGUAGEMAP[options.language]);
 
    const [files, content] = readDir(path, options.language);
-   const codes = content.map(t => textToNumbers(parser, t));
+   const codes = content.map(t => textToTokens(parser, t));
+   const codes2: number[][] = []
 
-   const suffixTree = new SuffixTree(codes, {minMaximalPairLength: options.minMaximalPairLength});
+   for (const tokens of codes) {
+       const c = [];
+       for (const { data, hash, start, stop  } of hashFilter.fingerprints(tokens)) {
+           c.push(hash);
+       }
+       codes2.push(c);
+   }
+
+   const suffixTree = new SuffixTree(codes2, {minMaximalPairLength: options.minMaximalPairLength});
    const [l, s] = suffixTree.analyse();
 
     writeData(files, l, s, options.outputDestination);
 }
-
